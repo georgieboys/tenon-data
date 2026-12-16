@@ -8,7 +8,7 @@ name: Release data
 # The full catalogue is only ever processed here, never on Vercel.
 #
 # When it runs:
-#   - nightly, if main has changed since the last release (merged edits from
+#   - nightly, if catalogue files changed since the last release (merged edits from
 #     Tenon Studio or GitHub go live in one batch, which keeps Turso writes and
 #     site builds to at most one a day)
 #   - on demand: "Publish now" in Tenon Studio, or Run workflow here
@@ -55,10 +55,16 @@ jobs:
           latest="$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty')"
           if [ -n "$latest" ]; then
             released_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$latest" --jq .sha)"
-            if [ "$released_sha" = "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-              echo "main is unchanged since $latest; nothing to publish."
-              echo "SKIP=true" >> "$GITHUB_ENV"
-              exit 0
+            if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+              # Nightly runs publish only when catalogue data changed (not CI or docs edits).
+              changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$released_sha...$GITHUB_SHA" --paginate \
+                --jq '.files[].filename | select(test("^(ingredients|preps|builds|menu|reference|schema)/"))' | wc -l)"
+              if [ "$changed" -eq 0 ]; then
+                echo "No catalogue changes since $latest; nothing to publish."
+                echo "SKIP=true" >> "$GITHUB_ENV"
+                exit 0
+              fi
+              echo "$changed catalogue files changed since $latest"
             fi
           fi
 

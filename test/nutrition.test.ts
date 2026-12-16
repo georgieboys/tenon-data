@@ -10,8 +10,8 @@ const WHEY_BATCH_PROTEIN = UNISOY_BATCH_PROTEIN + 40 * 0.7813;
 const SPI_BATCH_PROTEIN = UNISOY_BATCH_PROTEIN + 0.8832 * 35;
 const MATCHA_PROTEIN = 4 * 0.296;
 
-describe("ingredient normalisation", { timeout: 30_000 }, () => {
-  it("converts per-100 ml label values to per 100 g using density", { timeout: 30_000 }, async () => {
+describe("ingredient normalisation", () => {
+  it("converts per-100 ml label values to per 100 g using density", async () => {
     const data = compileDataset(await repoDataset());
     const unisoy = data.ingredients.find((i) => i.id === "unisoy")!;
     expect(unisoy.composition.per_100g.protein_g!.value).toBeCloseTo(2.6 / 1.03, 6);
@@ -19,8 +19,8 @@ describe("ingredient normalisation", { timeout: 30_000 }, () => {
   });
 });
 
-describe("prep calculation", { timeout: 30_000 }, () => {
-  it("sums inputs by mass and divides by yield", { timeout: 30_000 }, async () => {
+describe("prep calculation", () => {
+  it("sums inputs by mass and divides by yield", async () => {
     const data = compileDataset(await repoDataset());
     const milk = prep(data, "soy-whey-milk");
     // 1000 ml UniSoy = 1030 g; plus 40 g whey; yield = sum = 1070 g.
@@ -29,7 +29,7 @@ describe("prep calculation", { timeout: 30_000 }, () => {
     expect(milk.composition.per_100g.protein_g!.value).toBeCloseTo((WHEY_BATCH_PROTEIN / 1070) * 100, 6);
   });
 
-  it("concentrates per-100 g values when measured yield is below input mass", { timeout: 30_000 }, async () => {
+  it("concentrates per-100 g values when measured yield is below input mass", async () => {
     const data = compileDataset(await repoDataset());
     const milk = prep(data, "soy-protein-milk");
     // 1030 g UniSoy + 35 g isolate = 1065 g in, 1060 g measured out.
@@ -38,7 +38,7 @@ describe("prep calculation", { timeout: 30_000 }, () => {
     expect(milk.composition.per_100g.protein_g!.value).toBeCloseTo((SPI_BATCH_PROTEIN / 1060) * 100, 6);
   });
 
-  it("applies retention factors to totals", { timeout: 30_000 }, async () => {
+  it("applies retention factors to totals", async () => {
     const ds = await repoDataset();
     ds.prep["soy-whey-milk"]!.retention = { protein_g: 0.5 };
     const milk = prep(compileDataset(ds), "soy-whey-milk");
@@ -46,8 +46,8 @@ describe("prep calculation", { timeout: 30_000 }, () => {
   });
 });
 
-describe("build variants", { timeout: 30_000 }, () => {
-  it("calculates every format and milk base combination", { timeout: 30_000 }, async () => {
+describe("build variants", () => {
+  it("calculates every format and milk base combination", async () => {
     const data = compileDataset(await repoDataset());
     const keys = build(data, "tenon-matcha").variants.map((v) => v.key).sort();
     expect(keys).toEqual([
@@ -63,7 +63,7 @@ describe("build variants", { timeout: 30_000 }, () => {
     ]);
   });
 
-  it("calculates per-serving nutrition through the prep", { timeout: 30_000 }, async () => {
+  it("calculates per-serving nutrition through the prep", async () => {
     const data = compileDataset(await repoDataset());
     const hot = variant(data, "tenon-matcha", "hot.soy-whey-milk");
     expect(hot.composition.mass_g).toBe(264);
@@ -78,21 +78,21 @@ describe("build variants", { timeout: 30_000 }, () => {
     );
   });
 
-  it("counts ice in the serving mass but not in the nutrients", { timeout: 30_000 }, async () => {
+  it("counts ice in the serving mass but not in the nutrients", async () => {
     const data = compileDataset(await repoDataset());
     const iced = variant(data, "tenon-matcha", "iced.soy-whey-milk");
     expect(iced.composition.mass_g).toBe(4 + 40 + 180 + 120);
     expect(iced.composition.totals.protein_g!.value).toBeCloseTo(MATCHA_PROTEIN + (180 * WHEY_BATCH_PROTEIN) / 1070, 6);
   });
 
-  it("menu product exposes the same numbers as the build", { timeout: 30_000 }, async () => {
+  it("menu product exposes the same numbers as the build", async () => {
     const data = compileDataset(await repoDataset());
     const item = menuItem(data, "tenon-matcha");
     expect(item.default_variant).toBe("hot.soy-whey-milk");
     expect(item.variants).toEqual(build(data, "tenon-matcha").variants);
   });
 
-  it("menu options can restrict the offered milk bases", { timeout: 30_000 }, async () => {
+  it("menu options can restrict the offered milk bases", async () => {
     const ds = await repoDataset();
     ds.menu["tenon-matcha"]!.options = { base: ["prep/soy-protein-milk"] };
     const item = menuItem(compileDataset(ds), "tenon-matcha");
@@ -104,7 +104,7 @@ describe("build variants", { timeout: 30_000 }, () => {
     expect(item.default_variant).toBe("hot.soy-protein-milk");
   });
 
-  it("compiles cocoa, latte, tea, americano, masala chai and ice cream builds", { timeout: 30_000 }, async () => {
+  it("compiles cocoa, latte, tea, americano, masala chai and ice cream builds", async () => {
     const data = compileDataset(await repoDataset());
     expect(build(data, "tenon-cocoa").variants).toHaveLength(9);
     expect(build(data, "tenon-cocoa").vertical).toBe("cocoa");
@@ -177,8 +177,8 @@ describe("build variants", { timeout: 30_000 }, () => {
   });
 });
 
-describe("nutritional inheritance", { timeout: 30_000 }, () => {
-  it("propagates an ingredient change through prep, build and menu", { timeout: 30_000 }, async () => {
+describe("nutritional inheritance", () => {
+  it("propagates an ingredient change through prep, build and menu", async () => {
     const ds = await repoDataset();
     const before = compileDataset(ds);
     ds.ingredient["whey-concentrate"]!.nutrition.protein_g = 80;
@@ -202,7 +202,7 @@ describe("nutritional inheritance", { timeout: 30_000 }, () => {
     expect(menuDefault.composition.totals.protein_g!.value).toBeCloseTo(expected, 6);
   });
 
-  it("propagates a recipe quantity change", { timeout: 30_000 }, async () => {
+  it("propagates a recipe quantity change", async () => {
     const ds = await repoDataset();
     ds.prep["soy-whey-milk"]!.inputs[1]!.qty = 60;
     const milk = prep(compileDataset(ds), "soy-whey-milk");
@@ -211,22 +211,22 @@ describe("nutritional inheritance", { timeout: 30_000 }, () => {
   });
 });
 
-describe("missing data", { timeout: 30_000 }, () => {
-  it("reports a lower bound, not zero, when some inputs lack a value", { timeout: 30_000 }, async () => {
+describe("missing data", () => {
+  it("reports a lower bound, not zero, when some inputs lack a value", async () => {
     const data = compileDataset(await repoDataset());
     const hot = variant(data, "tenon-matcha", "hot.soy-whey-milk");
     // Matcha has vitamin K; UniSoy is unknown, so the total is incomplete.
     expect(hot.composition.totals.vitamin_k_ug).toEqual({ value: expect.closeTo(116, 6), complete: false });
   });
 
-  it("keeps a nutrient null when no input has data", { timeout: 30_000 }, async () => {
+  it("keeps a nutrient null when no input has data", async () => {
     const ds = await repoDataset();
     const milk = prep(compileDataset(ds), "soy-protein-milk");
     // Neither UniSoy nor soy isolate declares vitamin A.
     expect(milk.composition.totals.vitamin_a_ug).toEqual({ value: null, complete: false });
   });
 
-  it("treats undeclared nutrients as unknown unless the ingredient says zero", { timeout: 30_000 }, async () => {
+  it("treats undeclared nutrients as unknown unless the ingredient says zero", async () => {
     const ds = await repoDataset();
     delete ds.ingredient.matcha!.nutrition.caffeine_mg;
     const data = compileDataset(ds);
@@ -237,8 +237,8 @@ describe("missing data", { timeout: 30_000 }, () => {
   });
 });
 
-describe("allergens, diet and provenance", { timeout: 30_000 }, () => {
-  it("derives allergens and diet flags from every input", { timeout: 30_000 }, async () => {
+describe("allergens, diet and provenance", () => {
+  it("derives allergens and diet flags from every input", async () => {
     const data = compileDataset(await repoDataset());
     const soy = variant(data, "tenon-matcha", "hot.soy-protein-milk").composition;
     const soyWhey = variant(data, "tenon-matcha", "hot.soy-whey-milk").composition;
@@ -252,19 +252,19 @@ describe("allergens, diet and provenance", { timeout: 30_000 }, () => {
     expect(dairy.diet).toEqual({ plant_based: false, vegetarian: true });
   });
 
-  it("is not placeholder when every source in the chain is attributable", { timeout: 30_000 }, async () => {
+  it("is not placeholder when every source in the chain is attributable", async () => {
     const data = compileDataset(await repoDataset());
     expect(variant(data, "tenon-matcha", "hot.soy-whey-milk").composition.placeholder).toBe(false);
     expect(variant(data, "tenon-cocoa", "hot.dairy-whey-milk").composition.placeholder).toBe(false);
   });
 
-  it("flags placeholder when a source in the chain is illustrative", { timeout: 30_000 }, async () => {
+  it("flags placeholder when a source in the chain is illustrative", async () => {
     const ds = await repoDataset();
     ds.ingredient["unisoy"]!.sources.manufacturer_label!.type = "placeholder";
     expect(variant(compileDataset(ds), "tenon-matcha", "hot.soy-whey-milk").composition.placeholder).toBe(true);
   });
 
-  it("records which records use each component", { timeout: 30_000 }, async () => {
+  it("records which records use each component", async () => {
     const data = compileDataset(await repoDataset());
     const whey = data.ingredients.find((i) => i.id === "whey-concentrate")!;
     expect(whey.used_by).toEqual([
