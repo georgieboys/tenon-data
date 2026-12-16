@@ -1,19 +1,27 @@
 name: Release data
 
-# On every data tag (v0.3.410, …):
-#   1. compile and validate the catalogue
+# Publishes the catalogue:
+#   1. compile and validate
 #   2. publish bulk downloads (CSV, NDJSON, JSON, llms-full.txt) as release files
 #   3. load the site database (Turso) with one atomic swap
 #   4. trigger a tenon.coffee rebuild so list pages pick up the new version
 # The full catalogue is only ever processed here, never on Vercel.
+#
+# When it runs:
+#   - nightly, if main has changed since the last release (merged edits from
+#     Tenon Studio or GitHub go live in one batch, which keeps Turso writes and
+#     site builds to at most one a day)
+#   - on demand: "Publish now" in Tenon Studio, or Run workflow here
+#   - on a pushed v* tag (the tag must match package.json)
+# Scheduled and manual runs pick the next patch version after the latest
+# release; package.json in the repo is only the floor.
 
 on:
+  schedule:
+    - cron: "0 18 * * *" # 02:00 Singapore
+  workflow_dispatch:
   push:
     tags: ["v*"]
-  # Manual run: publishes the selected branch under its package.json version
-  # (creating that release, and the tag if missing). Use it to bootstrap or
-  # to reload the database without a new data version.
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,30 +36,65 @@ jobs:
     timeout-minutes: 60
     env:
       NODE_OPTIONS: --max-old-space-size=12288
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve release version
+        run: |
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "v$pkg" ]; then
+              echo "::error::package.json is v$pkg but the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+            echo "TAG=v$pkg" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          latest="$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty')"
+          if [ -n "$latest" ]; then
+            released_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$latest" --jq .sha)"
+            if [ "$released_sha" = "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+              echo "main is unchanged since $latest; nothing to publish."
+              echo "SKIP=true" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          fi
+
+          # Next patch after whichever is higher: the latest release or package.json.
+          next="$(node -e '
+            const parse = (v) => v.replace(/^v/, "").split(".").map(Number);
+            const [a, b] = [parse(process.argv[1] || "0.0.0"), parse(process.argv[2])];
+            const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            const base = cmp >= 0 ? a : b;
+            const bump = process.argv[1] && cmp >= 0;
+            console.log(`${base[0]}.${base[1]}.${base[2] + (bump ? 1 : 0)}`);
+          ' "$latest" "$pkg")"
+          npm pkg set version="$next"
+          echo "Publishing v$next (latest release: ${latest:-none})"
+          echo "TAG=v$next" >> "$GITHUB_ENV"
+
       - uses: pnpm/action-setup@v4
+        if: env.SKIP != 'true'
       - uses: actions/setup-node@v4
+        if: env.SKIP != 'true'
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: env.SKIP != 'true'
 
-      - name: Resolve release tag
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$version" ]; then
-            echo "::error::package.json is $version but the tag is $GITHUB_REF_NAME"
-            exit 1
-          fi
-          echo "TAG=$version" >> "$GITHUB_ENV"
+      - name: Validate
+        if: env.SKIP != 'true'
+        run: pnpm validate
 
       - name: Write exports
+        if: env.SKIP != 'true'
         run: node src/cli.ts export exports
 
       - name: Publish release files
-        env:
-          GH_TOKEN: ${{ github.token }}
+        if: env.SKIP != 'true'
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" exports/* --clobber
@@ -60,6 +103,7 @@ jobs:
           fi
 
       - name: Load site database
+        if: env.SKIP != 'true'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
@@ -71,6 +115,7 @@ jobs:
           node src/cli.ts load-db
 
       - name: Rebuild tenon.coffee
+        if: env.SKIP != 'true'
         env:
           DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
