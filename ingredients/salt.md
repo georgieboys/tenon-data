@@ -2,8 +2,8 @@
 id: salt
 code: ING-017
 name: Table salt
-version: 0.1.0
-description: Fine table salt for seasoning ice-cream bases.
+version: 0.1.1
+description: Fine table salt for seasoning ice-cream bases and savoury builds.
 category: other
 supplier:
   name: TBD
