@@ -77,7 +77,13 @@ jobs:
             const bump = process.argv[1] && cmp >= 0;
             console.log(`${base[0]}.${base[1]}.${base[2] + (bump ? 1 : 0)}`);
           ' "$latest" "$pkg")"
-          npm pkg set version="$next"
+          # Not `npm pkg set`: npm refuses to run here because devEngines requires pnpm.
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = process.argv[1];
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          ' "$next"
           echo "Publishing v$next (latest release: ${latest:-none})"
           echo "TAG=v$next" >> "$GITHUB_ENV"
 
